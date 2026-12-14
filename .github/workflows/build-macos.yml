@@ -1,0 +1,60 @@
+name: Build macOS Universal App
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-universal:
+    name: Test & Build Universal (.app / .dmg)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Swift & Xcode environment
+        run: |
+          swift --version
+          xcodebuild -version || true
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build Universal macOS App & DMG (arm64 + x86_64)
+        run: |
+          chmod +x scripts/build_universal.sh
+          ./scripts/build_universal.sh
+
+      - name: Verify Universal binary architectures
+        run: |
+          INFO=$(lipo -info dist/FocusDial.app/Contents/MacOS/FocusDial)
+          echo "$INFO"
+          echo "$INFO" | grep -q "arm64"
+          echo "$INFO" | grep -q "x86_64"
+
+      - name: Upload DMG & ZIP artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusDial-macOS-Universal
+          path: |
+            dist/FocusDial-Universal.dmg
+            dist/FocusDial-Universal.zip
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/FocusDial-Universal.dmg
+            dist/FocusDial-Universal.zip
+          generate_release_notes: true
